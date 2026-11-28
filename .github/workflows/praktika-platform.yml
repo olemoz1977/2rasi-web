@@ -128,6 +128,7 @@ jobs:
           git add ../../praktika/config.js
           if ! git diff --cached --quiet; then
             git commit -m "chore(praktika): activate verified learning API"
+            git pull --rebase origin hero-webgl
             git push origin HEAD:hero-webgl
           fi
           {
