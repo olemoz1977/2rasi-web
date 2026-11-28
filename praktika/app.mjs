@@ -33,8 +33,8 @@ function evidenceRow(s,e){
 function unlockCard(level){
  const box=el('div',undefined,'feedback');box.append(el('h3',level.id+' lygis dar užrakintas'));
  for(const id of level.prerequisites.filter(id=>!me.qualified.includes(id))){
- const s=getScenario(id),pending=local.attempts.filter(a=>a.scenarioId===id&&!a.synced).find(a=>{try{return result(s,replayLocal(s,a)).qualified;}catch{return false;}}),attempt=me.attempts?.find(a=>a.scenario_id===id),missing=attempt?blockers(s,attempt.result):[];
- if(pending){box.append(el('p','Šiame įrenginyje jau yra tinkamas baigtas bandymas, bet jis dar neperkeltas į paskyrą. Kartoti situacijos nereikia.'));
+ const s=getScenario(id),pending=local.attempts.filter(a=>a.scenarioId===id&&!a.synced).reverse().find(a=>{try{return replayLocal(s,a).ended;}catch{return false;}}),attempt=me.attempts?.find(a=>a.scenario_id===id),missing=attempt?blockers(s,attempt.result):[];
+ if(pending){box.append(el('p',result(s,replayLocal(s,pending)).qualified?'Šiame įrenginyje jau yra tinkamas baigtas bandymas, bet jis dar neperkeltas į paskyrą. Kartoti situacijos nereikia.':'Šiame įrenginyje yra naujesnis baigtas bandymas, dar neperkeltas į paskyrą. Išsaugok jį, kad mokymosi kelias rodytų naujausią rezultatą.'));
  box.append(button('Išsaugoti atliktą bandymą',async()=>{await syncAttempts(pending.attemptId);showHome();notice('Pažanga atnaujinta. Gali tęsti kitą lygį.');},'primary'));continue;}
  if(missing.length){box.append(el('p','Paskutiniame bandyme trūko: '+missing.map(e=>e.label.toLowerCase()).join(', ')+'.'));for(const e of missing)box.append(el('p',e.feedback));}
  else box.append(el('p','Pirmiausia išsaugok šios situacijos bandymą su įvykdytais atrakinimo kriterijais: '+s.title+'.'));
