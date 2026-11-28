@@ -109,10 +109,10 @@ function showResult(){
 }
 async function syncAttempts(preferredId){
  if(!me)throw Error('sign_in_required');
- if(syncJob){await syncJob;const preferred=local.attempts.find(a=>a.attemptId===preferredId);if(!preferredId||preferred?.synced)return 0;}
+ if(syncJob){try{await syncJob;}catch(e){if(!preferredId)throw e;}const preferred=local.attempts.find(a=>a.attemptId===preferredId);if(!preferredId||preferred?.synced)return 0;}
  syncJob=(async()=>{
  for(const a of local.attempts)a.level=getScenario(a.scenarioId).level;
- const outcome=await uploadPending({attempts:local.attempts,preferredId,getUnlocked:()=>me?.unlocked||[],save:persist,submit:async a=>{
+ const outcome=await uploadPending({attempts:preferredId?local.attempts.filter(a=>a.attemptId===preferredId):local.attempts,preferredId,getUnlocked:()=>me?.unlocked||[],save:persist,submit:async a=>{
  const data=await api('/attempts',a);me.qualified=data.qualified;me.unlocked=data.unlocked;return data;
  }});
  await refresh();return outcome.count;
