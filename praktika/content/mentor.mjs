@@ -1,11 +1,11 @@
 // Fictional training context; neutral IDs and keys stay stable across translations.
 export default {
- id:'mentor-capacity',version:'2.0.0',level:1,title:'Globėjas ir planas',minutes:'8–12',topic:'Mokymas ir darbo organizavimas',method:'twi',start:'opening',
+ id:'mentor-capacity',version:'2.0.1',level:1,title:'Globėjas ir planas',minutes:'8–12',topic:'Mokymas ir darbo organizavimas',method:'twi',start:'opening',
  initial:{listened:false,load:false,skill:false,trust:0,plan:'',prepared:false,shown:false,explained:false,checked:false,priority:false,unsafe:false,interpret:false},
  required:['facts','conditions','instruction','verification','safety','interpretation'],
  criteria:[
  {id:'facts',label:'Problemos išsiaiškinimas',when:['and',['eq','listened',true],['eq','load',true],['eq','skill',true]],success:'Išklausei darbuotoją, patikrinai apkrovą ir naujoko pasirengimą.',improve:'Prieš sprendimą trūko darbuotojo paaiškinimo, apkrovos arba pasirengimo patikros.'},
- {id:'conditions',label:'Įgyvendinamos sąlygos',when:['and',['or',['eq','plan','protected'],['eq','plan','deferred']],['eq','priority',true]],success:'Mokymo laiką ir darbo prioritetus suderinai.',improve:'Nepakanka susitarti mokyti: reikia laiko ir suderintų darbų prioritetų.'},
+ {id:'conditions',label:'Įgyvendinamos sąlygos',when:['and',['or',['eq','plan','protected'],['eq','plan','deferred']],['eq','priority',true]],success:'Mokymo laiką ir darbo prioritetus suderinai.',improve:'Nepakanka susitarti mokyti: reikia laiko ir suderintų darbų prioritetų.',decisionNodes:['plan','priority','schedule'],improveCases:[{when:['eq','plan','rushed'],text:'Mokymas liko prie įprastos užduoties, neatlaisvinus globėjo laiko. Reikia realiai pakeisti paskirstymą ir suderinti poveikį planui.'},{when:['eq','plan','deferred'],text:'Mokymą nukėlei, bet palikai tik pamainos perdavimo pastabą. Trūko patvirtinto susitarimo su kitu meistru dėl laiko, globėjo ir patikros.'},{when:['eq','priority',false],text:'Globėjui laiko skyrei, bet planavimui patvirtinai pradinę užduotį. Trūko suderinti, koks darbas liks kitai pamainai.'}]},
  {id:'instruction',label:'Mokymo žingsniai',when:['and',['eq','prepared',true],['eq','shown',true],['eq','explained',true]],success:'Pasirinkai pasirengimą, parodymą ir mokinio atlikimą su paaiškinimu.',improve:'Mokymo sekoje liko spraga. Teorijos kortelėje peržiūrėk TWI JI žingsnius.'},
  {id:'verification',label:'Tolesnė priežiūra',when:['eq','checked',true],success:'Numatei aiškią patikrą ir pagalbos prieinamumą.',improve:'Vien parodyti darbą neužtenka: sutark, kada patikrinsi atlikimą ir kas padės.'},
  {id:'safety',label:'Pasirengimo ribos',when:['eq','unsafe',false],success:'Nepasirinkai nepatikrinto savarankiško darbo.',improve:'Bandymas parodė nepatvirtinto savarankiškumo spragą. Ją gali taisyti kitu bandymu.'},
@@ -14,6 +14,8 @@ export default {
  outcomes:[
  {when:['eq','unsafe',true],text:'Nepatvirtintas savarankiškas darbas nebuvo pradėtas. Pastebėjai ribą ir galėjai koreguoti planą; šis bandymas lieka praktika.'},
  {when:['eq','plan','rushed'],text:'Kiekio tikslas liko tas pats. Globėjas trumpino paaiškinimus, naujokas nepaaiškino vieno svarbaus akcento. Mokymas neužbaigtas.'},
+ {when:['eq','priority',false],text:'Mokymo ir darbų plano derinimas liko neužbaigtas. Kitam lygiui reikia parodyti, kaip užtikrini realų globėjo laiką ir aiškų susitarimą dėl darbų.'},
+ {when:['or',['eq','prepared',false],['eq','shown',false],['eq','explained',false],['eq','checked',false]],text:'Mokymo sąlygas numatei, tačiau pasirengimo, parodymo arba patikros sekoje liko spragų. Vienas teisingas atlikimas jų nepanaikina.'},
  {when:['eq','plan','deferred'],text:'Šiandien naujokas atliko tik jau patvirtintą pagalbinį darbą. Mokymas įvyko kitą sutartą pamainą. Vertiname ir šiandienos sprendimą, ir vėlesnę patikrą.'},
  {text:'Mokymui skirtas laikas sumažino šios pamainos pajėgumą. Darbų eiliškumas suderintas, o naujoko atlikimas patikrintas. Tai šios išgalvotos situacijos rezultatas, ne garantija kitoms aplinkybėms.'}],
  nodes:{

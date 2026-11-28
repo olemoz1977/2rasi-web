@@ -37,6 +37,21 @@ for(const s of scenarios){
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
  }
 }
+// Reproduce an otherwise successful attempt with no workload agreement.
+const blockedPath=['talk','see_load','learner','plan','protect','promise','prepare_learner','layer','explain','check','read_balanced'];
+await page.evaluate(({s,path})=>localStorage.setItem('2rasi.practice.v1',JSON.stringify({draft:{attemptId:crypto.randomUUID(),scenarioId:s.id,version:s.version,choices:path.slice(0,-1)},attempts:[]})),{s:{id:scenarios[0].id,version:scenarios[0].version},path:blockedPath});
+await page.reload();await page.getByText(/^Sveikas,/).waitFor();
+await page.getByRole('button',{name:'Tęsti bandymą',exact:true}).click();
+await page.getByRole('button',{name:scenarios[0].nodes.results.choices.find(c=>c.id==='read_balanced').text,exact:true}).click();
+await page.getByText('Kitą lygį blokuoja 1 kriterijus: įgyvendinamos sąlygos.',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Išsaugoti į paskyrą',exact:true}).click();
+await page.getByText('Bandymas išsaugotas. Atverk mokymosi kelią.',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Mano paskyra',exact:true}).first().click();
+await page.getByRole('heading',{name:'2 lygis dar užrakintas',exact:true}).waitFor();
+await page.getByText('Paskutiniame bandyme trūko: įgyvendinamos sąlygos.',{exact:true}).waitFor();
+await page.screenshot({path:out+'/blocked-level-specific-reason.png',fullPage:true});
+await page.getByRole('button',{name:'Pakartoti „Globėjas ir planas“',exact:true}).click();
+await page.getByRole('heading',{name:'Pamainos pradžia',exact:true}).waitFor();
 // Complete a genuine level-one history and upload it. The API independently replays it.
 await page.evaluate(({id,version,choices})=>localStorage.setItem('2rasi.practice.v1',JSON.stringify({draft:{attemptId:crypto.randomUUID(),scenarioId:id,version,choices:choices.slice(0,-1)},attempts:[]})),{id:scenarios[0].id,version:scenarios[0].version,choices:good});
 await page.reload();await page.getByText(/^Sveikas,/).waitFor();await page.getByRole('button',{name:'Tęsti bandymą',exact:true}).click();
