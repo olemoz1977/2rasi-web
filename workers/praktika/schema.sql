@@ -1,0 +1,9 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS learners(id TEXT PRIMARY KEY,name TEXT NOT NULL,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS passkeys(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,public_key TEXT NOT NULL,counter INTEGER NOT NULL,transports TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,challenge TEXT NOT NULL,user_id TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,origin TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS attempts(user_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,id TEXT NOT NULL,scenario_id TEXT NOT NULL,scenario_version TEXT NOT NULL,engine_version TEXT NOT NULL,locale TEXT NOT NULL,qualified INTEGER NOT NULL,events_json TEXT NOT NULL,result_json TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,id));
+CREATE INDEX IF NOT EXISTS attempts_progress ON attempts(user_id,scenario_id,qualified);
+CREATE TABLE IF NOT EXISTS request_limits(bucket TEXT PRIMARY KEY,count INTEGER NOT NULL,expires INTEGER NOT NULL);

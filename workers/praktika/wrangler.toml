@@ -1,0 +1,11 @@
+name = "2rasi-praktika"
+main = "src/index.mjs"
+compatibility_date = "2026-11-28"
+compatibility_flags = ["nodejs_compat"]
+[vars]
+RP_ID = "2rasi.com"
+AUTH_ORIGIN = "https://2rasi.com"
+[[d1_databases]]
+binding = "DB"
+database_name = "2rasi-praktika"
+database_id = "00000000-0000-0000-0000-000000000000"
