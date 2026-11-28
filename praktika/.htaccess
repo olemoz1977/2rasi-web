@@ -1,0 +1,8 @@
+# Keep the pilot's module and API configuration updates consistent.
+AddType application/javascript .mjs
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|mjs)$">
+    Header set Cache-Control "no-cache"
+    Header set X-Content-Type-Options "nosniff"
+  </FilesMatch>
+</IfModule>
