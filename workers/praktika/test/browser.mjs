@@ -21,6 +21,8 @@ await page.getByRole('button',{name:'Sukurti paskyrą su prieigos raktu',exact:t
 await page.getByRole('button',{name:'Pridėti atsarginį prieigos raktą',exact:true}).waitFor({timeout:30000});
 await page.screenshot({path:out+'/01-account.png',fullPage:true});
 const good=['talk','see_load','learner','plan','protect','align','prepare_learner','layer','explain','check','read_balanced'];
+// Keep edge-coverage replays out of the account until the controlled save regressions below.
+await page.route('**/attempts',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'service_error'})}));
 // Exercise all reachable transition types through the actual click handlers; reuse paths to cover each edge.
 for(const s of scenarios){
  const queue=[start(s)],seen=new Set(),covered=new Set(),representatives=[];
@@ -37,6 +39,7 @@ for(const s of scenarios){
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
  }
 }
+await page.unroute('**/attempts');
 // Reproduce an otherwise successful attempt with no workload agreement.
 const blockedPath=['talk','see_load','learner','plan','protect','promise','prepare_learner','layer','explain','check','read_balanced'];
 await page.evaluate(({s,path})=>localStorage.setItem('2rasi.practice.v1',JSON.stringify({draft:{attemptId:crypto.randomUUID(),scenarioId:s.id,version:s.version,choices:path.slice(0,-1)},attempts:[]})),{s:{id:scenarios[0].id,version:scenarios[0].version},path:blockedPath});
@@ -52,12 +55,25 @@ await page.getByText('Paskutiniame bandyme trūko: įgyvendinamos sąlygos.',{ex
 await page.screenshot({path:out+'/blocked-level-specific-reason.png',fullPage:true});
 await page.getByRole('button',{name:'Pakartoti „Globėjas ir planas“',exact:true}).click();
 await page.getByRole('heading',{name:'Pamainos pradžia',exact:true}).waitFor();
-// Complete a genuine level-one history and upload it. The API independently replays it.
+// Recover an already completed compatible attempt without repeating the scenario.
+// A much older rejected queue item must not block it.
+await page.evaluate(({s,choices})=>localStorage.setItem('2rasi.practice.v1',JSON.stringify({draft:null,attempts:[
+ {attemptId:crypto.randomUUID(),scenarioId:s.id,version:'0.0.0',locale:'lt',choices,createdAt:'2026-11-27T10:00:00Z',synced:false},
+ {attemptId:crypto.randomUUID(),scenarioId:s.id,version:'2.0.0',locale:'lt',choices,createdAt:'2026-11-28T10:00:00Z',synced:false}
+]})),{s:{id:scenarios[0].id},choices:good});
+await page.reload();await page.getByText(/^Sveikas,/).waitFor();
+await page.getByText('Šiame įrenginyje jau yra tinkamas baigtas bandymas, bet jis dar neperkeltas į paskyrą. Kartoti situacijos nereikia.',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Išsaugoti atliktą bandymą',exact:true}).click();
+await page.getByText('Pažanga atnaujinta. Gali tęsti kitą lygį.',{exact:true}).waitFor();
+assert.equal(await page.getByRole('button',{name:'Pradėti situaciją',exact:true}).count(),2);
+await page.screenshot({path:out+'/recovered-existing-attempt.png',fullPage:true});
+// Complete a fresh attempt; no explicit Save click should be necessary.
 await page.evaluate(({id,version,choices})=>localStorage.setItem('2rasi.practice.v1',JSON.stringify({draft:{attemptId:crypto.randomUUID(),scenarioId:id,version,choices:choices.slice(0,-1)},attempts:[]})),{id:scenarios[0].id,version:scenarios[0].version,choices:good});
 await page.reload();await page.getByText(/^Sveikas,/).waitFor();await page.getByRole('button',{name:'Tęsti bandymą',exact:true}).click();
 await page.getByRole('button',{name:scenarios[0].nodes.results.choices.find(c=>c.id==='read_balanced').text,exact:true}).click();
-await page.getByRole('button',{name:'Išsaugoti į paskyrą',exact:true}).click();
-await page.getByText('Bandymas išsaugotas. Atverk mokymosi kelią.',{exact:true}).waitFor();
+await page.getByText('Bandymas išsaugotas paskyroje. 2 lygis atrakintas.',{exact:true}).waitFor();
+await page.getByRole('button',{name:'Tęsti 2 lygį',exact:true}).waitFor();
+await page.screenshot({path:out+'/automatic-save-next-level.png',fullPage:true});
 await page.getByRole('button',{name:'Mokymosi kelias',exact:true}).last().click();
 assert.equal(await page.getByRole('button',{name:'Pradėti situaciją',exact:true}).count(),2);
 await page.screenshot({path:out+'/02-unlocked.png',fullPage:true});

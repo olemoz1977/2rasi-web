@@ -107,13 +107,13 @@ export default {async fetch(request,env,ctx){
  const s=await session(request,env);
  if(!/^[A-Za-z0-9-]{20,64}$/.test(body.attemptId||''))fail('invalid_attempt');
  let sc;try{sc=getScenario(body.scenarioId);}catch{fail('unknown_scenario');}
- if(body.version!==sc.version)fail('scenario_version_changed',409);
+ if(body.version!==sc.version&&!(sc.compatibleVersions||[]).includes(body.version))fail('scenario_version_changed',409);
  const p=await progress(env,s.user_id);
  if(!p.unlocked.includes(sc.level))fail('level_locked',403);
  const previous=await env.DB.prepare('SELECT result_json FROM attempts WHERE user_id=? AND id=?').bind(s.user_id,body.attemptId).first();
  if(previous)return reply({result:JSON.parse(previous.result_json),...p},200,origin,env);
- let run,r;try{run=replay(sc,body.choices);r=result(sc,run);}catch{fail('invalid_history');}
- await env.DB.prepare('INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,id) DO NOTHING').bind(s.user_id,body.attemptId,sc.id,sc.version,r.engineVersion,'lt',r.qualified?1:0,JSON.stringify(run.history),JSON.stringify(r),Date.now()).run();
+ let run,r;try{run=replay(sc,body.choices);r=result(sc,run);r.scenarioVersion=sc.version;r.sourceVersion=body.version;}catch{fail('invalid_history');}
+ await env.DB.prepare('INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id,id) DO NOTHING').bind(s.user_id,body.attemptId,sc.id,body.version,r.engineVersion,'lt',r.qualified?1:0,JSON.stringify(run.history),JSON.stringify(r),Date.now()).run();
  return reply({result:r,...await progress(env,s.user_id)},201,origin,env);
  }
  fail('not_found',404);
