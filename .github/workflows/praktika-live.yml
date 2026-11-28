@@ -1,0 +1,42 @@
+name: Praktika production verification
+on:
+  push:
+    branches: [hero-webgl]
+    paths: ['scripts/praktika-live.mjs', '.github/workflows/praktika-live.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+        working-directory: workers/praktika
+      - run: npx playwright install --with-deps chromium
+        working-directory: workers/praktika
+      - name: Wait for Hostinger frontend and active API
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            CONFIG="$(curl --silent --fail "https://2rasi.com/praktika/config.js?v=$GITHUB_RUN_ID" || true)"
+            if printf '%s' "$CONFIG" | grep -q 'https://2rasi-praktika.*workers.dev'; then
+              curl --fail --silent "https://2rasi.com/praktika/" | grep -q 'vadovavimo treniruoklis'
+              curl --fail --silent -I "https://2rasi.com/praktika/engine.mjs" | grep -Ei '^content-type:.*(javascript|ecmascript)'
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Hostinger has not synchronized /praktika/ and the active API configuration."
+          exit 1
+      - name: Production account and level unlock
+        run: node scripts/praktika-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: praktika-production-screenshots
+          path: live-screenshots/
