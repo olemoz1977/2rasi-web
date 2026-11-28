@@ -1,0 +1,138 @@
+name: Praktika platform
+on:
+  pull_request:
+    paths: ['praktika/**', 'workers/praktika/**', '.github/workflows/praktika-platform.yml']
+  push:
+    branches: [hero-webgl, feat/praktika-platform-v1]
+    paths: ['praktika/**', 'workers/praktika/**', '.github/workflows/praktika-platform.yml']
+  workflow_dispatch:
+concurrency:
+  group: praktika-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/praktika
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Engine and all reachable branches
+        run: npm test
+      - name: Worker bundle
+        run: npx esbuild src/index.mjs --bundle --format=esm --platform=browser --external:node:* --outfile=dist/index.mjs
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      - name: Prepare isolated local auth and database
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('wrangler.toml')
+          p.write_text(p.read_text().replace('RP_ID = "2rasi.com"','RP_ID = "localhost"').replace('AUTH_ORIGIN = "https://2rasi.com"','AUTH_ORIGIN = "http://localhost:8080"'))
+          Path('../../praktika/config.js').write_text('window.PRAKTIKA_CONFIG={apiBase:"http://localhost:8787",primaryOrigin:"http://localhost:8080"};')
+          PY
+          npx wrangler d1 execute 2rasi-praktika --local --file schema.sql
+      - name: Start local frontend and Worker
+        run: |
+          python3 -m http.server 8080 --directory ../.. > /tmp/praktika-web.log 2>&1 &
+          npx wrangler dev --port 8787 > /tmp/praktika-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8787/health; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/praktika-api.log
+          exit 1
+      - name: UI, screenshots, passkey and persisted unlock
+        run: node test/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: praktika-screenshots-and-coverage
+          path: workers/praktika/screenshots/
+      - name: Diagnostic logs
+        if: failure()
+        run: |
+          cat /tmp/praktika-api.log || true
+          cat /tmp/praktika-web.log || true
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/hero-webgl' && github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: workers/praktika
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx esbuild src/index.mjs --bundle --format=esm --platform=browser --external:node:* --outfile=dist/index.mjs
+      - name: Deploy separate learning database and Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          DB_LIST="$(curl --fail-with-body -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/d1/database?per_page=100")"
+          DB_ID="$(printf '%s' "$DB_LIST" | jq -r '.result[]? | select(.name=="2rasi-praktika") | (.uuid // .id)' | head -n1)"
+          if [ -z "$DB_ID" ]; then
+            CREATED="$(curl --fail-with-body -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data '{"name":"2rasi-praktika"}' "$API/d1/database")"
+            DB_ID="$(printf '%s' "$CREATED" | jq -er '.result.uuid // .result.id')"
+          fi
+          test -n "$DB_ID"
+          python3 - <<'PY' > /tmp/praktika-schema.jsonl
+          import json
+          from pathlib import Path
+          for sql in Path('schema.sql').read_text().split(';'):
+              if sql.strip(): print(json.dumps({'sql':sql.strip()}))
+          PY
+          while IFS= read -r payload; do
+            RESPONSE="$(curl --fail-with-body -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data "$payload" "$API/d1/database/$DB_ID/query")"
+            printf '%s' "$RESPONSE" | jq -e '.success == true' >/dev/null
+          done < /tmp/praktika-schema.jsonl
+          METADATA="$(jq -nc --arg db "$DB_ID" '{main_module:"index.mjs",compatibility_date:"2026-11-28",compatibility_flags:["nodejs_compat"],bindings:[{type:"d1",name:"DB",id:$db},{type:"plain_text",name:"RP_ID",text:"2rasi.com"},{type:"plain_text",name:"AUTH_ORIGIN",text:"https://2rasi.com"}]}')"
+          UPLOAD="$(curl --fail-with-body -sS -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --form-string "metadata=$METADATA" --form 'index.mjs=@dist/index.mjs;type=application/javascript+module' "$API/workers/scripts/2rasi-praktika")"
+          printf '%s' "$UPLOAD" | jq -e '.success == true' >/dev/null
+          ENABLE="$(curl --fail-with-body -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$API/workers/scripts/2rasi-praktika/subdomain")"
+          printf '%s' "$ENABLE" | jq -e '.success == true' >/dev/null
+          SUBDOMAIN="$(curl --fail-with-body -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/subdomain" | jq -er '.result.subdomain')"
+          WORKER_URL="https://2rasi-praktika.$SUBDOMAIN.workers.dev"
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent "$WORKER_URL/health" | jq -e '.ok==true and .service=="2rasi-praktika"'; then break; fi
+            test "$attempt" -lt 20 || exit 1
+            sleep 3
+          done
+          HEADERS="$(curl --fail --silent -D - -o /dev/null -X OPTIONS -H 'Origin: https://2rasi.com' -H 'Access-Control-Request-Method: POST' "$WORKER_URL/auth/login/options")"
+          printf '%s' "$HEADERS" | grep -qi '^access-control-allow-origin: https://2rasi.com'
+          WORKER_URL="$WORKER_URL" python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          value={'apiBase':os.environ['WORKER_URL'],'primaryOrigin':'https://2rasi.com'}
+          Path('../../praktika/config.js').write_text('window.PRAKTIKA_CONFIG=Object.freeze('+json.dumps(value)+');\n')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add ../../praktika/config.js
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(praktika): activate verified learning API"
+            git pull --rebase origin hero-webgl
+            git push origin HEAD:hero-webgl
+          fi
+          {
+            echo "Praktika API: $WORKER_URL"
+            echo "Frontend after Hostinger synchronization: https://2rasi.com/praktika/"
+            echo "WebAuthn origin: https://2rasi.com"
+          } >> "$GITHUB_STEP_SUMMARY"
