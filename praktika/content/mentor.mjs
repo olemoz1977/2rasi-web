@@ -26,6 +26,7 @@ export default {
  {id:'repair',text:'Patikslinu: „Pirmiausia suderinkime darbus. Abiejų rezultatų vienu metu nereikalausiu.“',set:{listened:true,load:true},add:{trust:1},next:'load'},
  {id:'keep_pressure',text:'Paprašau kol kas judėti su abiem užduotimis.',next:'load'}]},
  load:{title:'Mokymas greta įprasto darbo',body:'Užduotis nebuvo sumažinta. Kitas mokyti galintis darbuotojas dirba prie skubesnio užsakymo. Pamainoje galima atlaisvinti globėjui pusvalandį, jeigu dalį pagalbinio darbo perims kitas žmogus. Tai šiek tiek sumažins bendrą šios pamainos kiekį.',choices:[
+ {id:'ask_after_load',text:'Dabar atskirai aptariu su globėju, kas jam trukdo mokyti.',when:['eq','listened',false],set:{listened:true},add:{trust:1},next:'talk'},
  {id:'learner',text:'Pasitikrinu, ką naujokas jau moka ir kur jam reikia pagalbos.',set:{skill:true},next:'learner'},
  {id:'decide_now',text:'Pirmiausia apsisprendžiu, kada organizuoti mokymą.',next:'plan'}]},
  learner:{title:'Naujoko pasirengimas',body:'Naujokas žino pagalbinį pakavimą. Žymėjimą matė vieną kartą, bet negali paaiškinti, kaip patikrinti etiketės atitiktį. Darbo aprašas yra. Savarankiškai žymėti kol kas neleidžiama.',choices:[{id:'plan',text:'Suderinu šiandienos darbo ir mokymo planą.',next:'plan'}]},

@@ -3,6 +3,7 @@ import {start,current,advance,result} from './engine.mjs';
 const $=id=>document.getElementById(id),config=window.PRAKTIKA_CONFIG||{},STORE='2rasi.practice.v1',TOKEN='2rasi.practice.session';
 let local={draft:null,attempts:[]},token='',me=null,busy=false,active=null,run=null,attemptId=null;
 try{local=JSON.parse(localStorage.getItem(STORE))||local;token=sessionStorage.getItem(TOKEN)||'';}catch{}
+if(!local||typeof local!=='object'||Array.isArray(local))local={draft:null,attempts:[]};
 if(!Array.isArray(local.attempts))local.attempts=[];
 function persist(){try{localStorage.setItem(STORE,JSON.stringify(local));}catch{notice('Nepavyko išsaugoti šiame įrenginyje. Šio bandymo nebus galima atkurti.');}}
 function notice(s=''){$('notice').textContent=s;}
@@ -102,7 +103,7 @@ async function authenticate(kind,name){
  credential=await navigator.credentials.create({publicKey:options});
  }else{options.allowCredentials=options.allowCredentials?.map(c=>({...c,id:from64(c.id)}));credential=await navigator.credentials.get({publicKey:options});}
  const verified=await api('/auth/'+kind+'/verify',{challengeId:data.challengeId,credential:credentialJSON(credential)});
- token=verified.token;sessionStorage.setItem(TOKEN,token);await refresh();showAccount();notice('Prisijungta. Ankstesnius šio įrenginio bandymus gali perkelti žemiau.');
+ token=verified.token;try{sessionStorage.setItem(TOKEN,token);}catch{}await refresh();showAccount();notice('Prisijungta. Ankstesnius šio įrenginio bandymus gali perkelti žemiau.');
 }
 function showAccount(){
  const v=setView(me?'Mano paskyra':'Išsaugok pažangą');

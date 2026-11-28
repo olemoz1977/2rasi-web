@@ -10,7 +10,14 @@ async function hash(s){return b64(new Uint8Array(await crypto.subtle.digest('SHA
 function fail(code,status=400){throw Object.assign(Error(code),{status,code});}
 function origins(env){return new Set([...prodOrigins,env.AUTH_ORIGIN]);}
 function reply(data,status,origin,env){return new Response(status===204?null:JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':origins(env).has(origin)?origin:'null','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Allow-Methods':'GET, POST, DELETE, OPTIONS','Vary':'Origin','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
-async function input(request){const text=await request.text();if(text.length>65536)fail('payload_too_large',413);try{return JSON.parse(text);}catch{fail('invalid_json');}}
+async function input(request){
+ if(Number(request.headers.get('Content-Length')||0)>65536)fail('payload_too_large',413);
+ if(!request.body)fail('invalid_json');
+ const reader=request.body.getReader();let total=0,parts=[];
+ while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65536){await reader.cancel();fail('payload_too_large',413);}parts.push(value);}
+ const data=new Uint8Array(total);let offset=0;for(const p of parts){data.set(p,offset);offset+=p.byteLength;}
+ try{return JSON.parse(new TextDecoder().decode(data));}catch{fail('invalid_json');}
+}
 export async function rate(request,env){
  const ip=request.headers.get('CF-Connecting-IP')||'local';
  const now=Date.now(),expiry=Math.floor(now/600000)*600000+600000;

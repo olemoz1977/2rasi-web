@@ -6,6 +6,9 @@ on:
     branches: [hero-webgl, feat/praktika-platform-v1]
     paths: ['praktika/**', 'workers/praktika/**', '.github/workflows/praktika-platform.yml']
   workflow_dispatch:
+concurrency:
+  group: praktika-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
