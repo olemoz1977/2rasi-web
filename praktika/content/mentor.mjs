@@ -1,6 +1,6 @@
 // Fictional training context; neutral IDs and keys stay stable across translations.
 export default {
- id:'mentor-capacity',version:'2.0.1',level:1,title:'Globėjas ir planas',minutes:'8–12',topic:'Mokymas ir darbo organizavimas',method:'twi',start:'opening',
+ id:'mentor-capacity',version:'2.0.1',compatibleVersions:['2.0.0'],level:1,title:'Globėjas ir planas',minutes:'8–12',topic:'Mokymas ir darbo organizavimas',method:'twi',start:'opening',
  initial:{listened:false,load:false,skill:false,trust:0,plan:'',prepared:false,shown:false,explained:false,checked:false,priority:false,unsafe:false,interpret:false},
  required:['facts','conditions','instruction','verification','safety','interpretation'],
  criteria:[
