@@ -19,6 +19,27 @@ async function api(path,body,method=body?'POST':'GET'){
 async function refresh(){if(token){me=await api('/me');}else me=null;}
 function setView(title){const v=$('view');v.replaceChildren();const h=el('h1',title);h.tabIndex=-1;v.append(h);h.focus();return v;}
 function card(){return el('div',undefined,'card');}
+
+function blockers(s,r){return (r.evidence||[]).filter(e=>s.required.includes(e.id)&&!e.met);}
+function evidenceRow(s,e){
+ const row=el('div',undefined,'evidence'),required=s.required.includes(e.id);
+ row.append(el('strong',(e.met?'✓ Įvykdyta: ':'Dar praktikuoti: ')+e.label,e.met?'met':'gap'),el('p',e.feedback));
+ if(!e.met)row.append(el('p',required?'Šis kriterijus reikalingas kitam lygiui.':'Papildoma pastaba; ši dalis lygio atrakinimo neblokuoja.','muted'));
+ if(!e.met&&e.decisions?.length){const d=el('details');d.append(el('summary','Su šiuo kriterijumi susiję mano sprendimai'));for(const h of e.decisions){const n=s.nodes[h.node],c=n?.choices.find(c=>c.id===h.choice);if(c)d.append(el('p',n.title+': '+c.text));}row.append(d);}
+ return row;
+}
+function unlockCard(level){
+ const box=el('div',undefined,'feedback');box.append(el('h3',level.id+' lygis dar užrakintas'));
+ for(const id of level.prerequisites.filter(id=>!me.qualified.includes(id))){
+ const s=getScenario(id),attempt=me.attempts?.find(a=>a.scenario_id===id),missing=attempt?blockers(s,attempt.result):[];
+ if(missing.length){box.append(el('p','Paskutiniame bandyme trūko: '+missing.map(e=>e.label.toLowerCase()).join(', ')+'.'));for(const e of missing)box.append(el('p',e.feedback));}
+ else box.append(el('p','Pirmiausia išsaugok šios situacijos bandymą su įvykdytais atrakinimo kriterijais: '+s.title+'.'));
+ box.append(button('Pakartoti „'+s.title+'“',()=>begin(s),'primary'));
+ }
+ box.append(el('p','Vien užbaigti ar išsaugoti bandymą nepakanka. Kitą lygį atrakina įvykdyti būtini praktikos kriterijai.','muted'));
+ return box;
+}
+
 function showHome(){
  notice();const v=setView('Praktikuok sprendimus. Stebėk pasekmes.');
  v.append(el('p',me?'Sveikas, '+me.user.name+'. Tavo pažanga saugoma paskyroje.':'Pirmą lygį išbandyk be registracijos. Prisijungęs galėsi išsaugoti pažangą ir tęsti kitus lygius.'));
@@ -31,7 +52,8 @@ function showHome(){
  const done=me?.qualified.includes(id);
  if(done)box.append(el('p','Atrakinimo sąlygos įvykdytos. Gali kartoti.','met'));
  if(open)box.append(button('Pradėti situaciją',()=>begin(s),'primary'));
- else box.append(el('p',me?'Pirmiausia įvykdyk pirmo lygio praktikos kriterijus.':'Reikės paskyros ir pirmo lygio praktikos kriterijų.'),button('Mano paskyra',showAccount));}
+ else if(me)box.append(unlockCard(level));
+ else box.append(el('p','Reikės paskyros ir pirmo lygio praktikos kriterijų.'),button('Mano paskyra',showAccount));}
  grid.append(box);}
  if(local.attempts.length){const h=card();h.append(el('h2','Šio įrenginio bandymai'));for(const a of [...local.attempts].reverse().slice(0,8)){const p=el('p',getScenario(a.scenarioId).title+' · '+(a.synced?'perkelta į paskyrą':'šiame įrenginyje'));h.append(p);}h.append(button('Ištrinti vietinius bandymus',()=>{if(confirm('Ištrinti šio įrenginio bandymus? Paskyros įrašai liks.')){local={draft:null,attempts:[]};persist();showHome();}}));v.append(h);}
 }
@@ -65,7 +87,8 @@ function showResult(){
  if(!a){a={attemptId,scenarioId:active.id,version:active.version,locale:'lt',choices:run.history.map(e=>e.choice),createdAt:new Date().toISOString(),synced:false};local.attempts.push(a);local.attempts=local.attempts.slice(-50);}
  local.draft=null;persist();
  v.append(el('p',r.outcome),el('p',r.qualified?'Šio scenarijaus atrakinimo kriterijai įvykdyti. Tai praktikos rezultatas, o ne profesinės kompetencijos patvirtinimas.':'Bandymas užbaigtas. Prieš kitą lygį verta pakartoti praktiką pagal žemiau esančias pastabas.','muted'));
- const box=card();for(const e of r.evidence){const row=el('div',undefined,'evidence');row.append(el('strong',(e.met?'✓ ':'Praktikuoti: ')+e.label,e.met?'met':'gap'),el('p',e.feedback));box.append(row);}v.append(box);
+ const missing=blockers(active,r);if(missing.length)v.append(el('p','Kitą lygį blokuoja '+missing.length+' '+(missing.length===1?'kriterijus: ':'kriterijai: ')+missing.map(e=>e.label.toLowerCase()).join(', ')+'.','feedback'));
+ const box=card();for(const e of r.evidence)box.append(evidenceRow(active,e));v.append(box);
  const actions=el('div',undefined,'row');
  actions.append(button(me?'Išsaugoti į paskyrą':'Prisijungti ir išsaugoti pažangą',me?async()=>{await syncAttempts();notice('Bandymas išsaugotas. Atverk mokymosi kelią.');}:showAccount,'primary'),button('Mokymosi kelias',showHome),button('Bandyti dar kartą',()=>begin(active)));v.append(actions);
 }
@@ -120,10 +143,11 @@ function showAccount(){
  v.append(el('p','Naudok sinchronizuojamą prieigos raktą arba paskyroje pridėk atsarginį. Praradus visus raktus ir prisijungimo sesijas, savitarnos atkūrimo šioje versijoje nėra.','muted'));
  }else{
  v.append(el('p',me.user.name),el('p','Atrakinti lygiai: '+me.unlocked.join(', ')));
+ for(const level of catalog.levels.filter(l=>!me.unlocked.includes(l.id)))v.append(unlockCard(level));
  if(local.attempts.some(a=>!a.synced))v.append(button('Perkelti šio įrenginio bandymus',async()=>{const n=await syncAttempts();showAccount();notice('Perkelta bandymų: '+n);},'primary'));
  v.append(button('Pridėti atsarginį prieigos raktą',()=>authenticate('register',me.user.name)));
  const box=card();box.append(el('h2','Bandymų istorija'));
- for(const a of me.attempts||[]){const d=el('details');d.append(el('summary',getScenario(a.scenario_id).title+' · '+new Date(a.created_at).toLocaleDateString('lt-LT')+' · '+(a.qualified?'kriterijai įvykdyti':'praktika')));d.append(el('p',a.result.outcome));a.result.evidence.forEach(e=>d.append(el('p',e.label+': '+e.feedback)));box.append(d);}v.append(box);
+ for(const a of me.attempts||[]){const d=el('details');d.append(el('summary',getScenario(a.scenario_id).title+' · '+new Date(a.created_at).toLocaleDateString('lt-LT')+' · '+(a.qualified?'kriterijai įvykdyti':'praktika')));d.append(el('p',a.result.outcome));a.result.evidence.forEach(e=>d.append(evidenceRow(getScenario(a.scenario_id),e)));box.append(d);}v.append(box);
  v.append(button('Atsijungti',async()=>{await api('/auth/logout',{});token='';me=null;sessionStorage.removeItem(TOKEN);showHome();}));
  v.append(button('Ištrinti paskyrą ir jos pažangą',async()=>{if(!confirm('Negrįžtamai ištrinti paskyrą, prieigos raktų įrašus ir bandymų istoriją?'))return;await api('/account',undefined,'DELETE');token='';me=null;sessionStorage.removeItem(TOKEN);showHome();notice('Paskyra ištrinta. Vietinius bandymus gali ištrinti mokymosi kelyje.');}));
  }

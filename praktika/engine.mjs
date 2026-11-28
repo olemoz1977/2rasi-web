@@ -1,5 +1,5 @@
 // Shared deterministic engine. The browser previews; the API replays and verifies.
-export const ENGINE_VERSION='1.0.0';
+export const ENGINE_VERSION='1.0.1';
 export function read(state,path){return path.split('.').reduce((o,k)=>o?.[k],state);}
 export function condition(expr,state){
  if(!expr)return true;
@@ -39,7 +39,7 @@ export function replay(scenario,events){
 }
 export function result(scenario,run){
  if(!run.ended)throw Error('Incomplete attempt');
- const evidence=scenario.criteria.map(c=>({id:c.id,label:c.label,met:condition(c.when,run.state),feedback:condition(c.when,run.state)?c.success:c.improve}));
+ const evidence=scenario.criteria.map(c=>({id:c.id,label:c.label,met:condition(c.when,run.state),feedback:condition(c.when,run.state)?c.success:(c.improveCases?.find(x=>condition(x.when,run.state))?.text??c.improve),required:scenario.required.includes(c.id),decisions:run.history.filter(h=>(c.decisionNodes||[]).includes(h.node)).map(h=>({node:h.node,choice:h.choice}))}));
  return {completed:true,qualified:evidence.filter(e=>scenario.required.includes(e.id)).every(e=>e.met),critical:!!run.state.unsafe,
  outcome:scenario.outcomes.find(o=>condition(o.when,run.state))?.text||scenario.nodes[run.node].body,
  evidence,engineVersion:ENGINE_VERSION};

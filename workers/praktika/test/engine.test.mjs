@@ -47,3 +47,13 @@ test('every reachable choice can reach an ending; results are defined for every 
  assert(ends>0);for(const [id,n] of Object.entries(s.nodes))for(const c of n.choices)assert(edges.has(id+':'+c.id),'unreachable '+id+':'+c.id);
  }
 });
+
+test('missing workload agreement blocks next level with precise decision evidence',()=>{
+ const s=getScenario('mentor-capacity'),run=replay(s,['talk','see_load','learner','plan','protect','promise','prepare_learner','layer','explain','check','read_balanced']);
+ const r=result(s,run),missing=r.evidence.filter(e=>e.required&&!e.met);
+ assert.equal(r.qualified,false);assert.deepEqual(missing.map(e=>e.id),['conditions']);
+ assert.match(missing[0].feedback,/patvirtinai pradinę užduotį/);
+ assert.deepEqual(missing[0].decisions.map(e=>e.choice),['protect','promise']);
+ assert(!r.outcome.includes('Darbų eiliškumas suderintas'));
+ assert.deepEqual(unlockedLevels(catalog,[]),[1]);
+});
